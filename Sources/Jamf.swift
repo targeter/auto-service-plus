@@ -15,8 +15,13 @@ enum Jamf {
 
         // Only interact with a window that appeared after invoking the menu.
         let existing = children(root, "AXWindows")
-        guard openRequest(root) else {
-            return "The request is unavailable. Check the Self Service+ menu."
+        switch openRequest(root) {
+        case .opened:
+            break
+        case .disabled:
+            return "Request Admin Privileges is disabled in Self Service+. If it stays disabled, contact your IT team."
+        case .unavailable:
+            return "Could not open Request Admin Privileges. Open the Self Service+ menu and try it there."
         }
         let deadline = ProcessInfo.processInfo.systemUptime + 8
         repeat {
@@ -30,38 +35,43 @@ enum Jamf {
         return "The reason prompt could not be recognized. Check Self Service+."
     }
 
-    private static func openRequest(_ root: AXUIElement) -> Bool {
+    private enum RequestResult {
+        case opened, disabled, unavailable
+    }
+
+    private static func openRequest(_ root: AXUIElement) -> RequestResult {
         guard let value = attribute(root, "AXExtrasMenuBar"), CFGetTypeID(value) == AXUIElementGetTypeID()
-        else { return false }
+        else { return .unavailable }
         let bar = value as! AXUIElement
         let icons = children(bar).filter { string($0, "AXRole") == "AXMenuBarItem" }
-        guard icons.count == 1, let icon = icons.first else { return false }
-        if children(icon).isEmpty { press(icon) }
+        guard icons.count == 1, let icon = icons.first else { return .unavailable }
+        let initiallyEmpty = children(icon).isEmpty
+        if initiallyEmpty { press(icon) }
 
-        for _ in 0..<20 {
+        var lastMenu: AXUIElement?
+        var result: RequestResult = .unavailable
+        let deadline = ProcessInfo.processInfo.systemUptime + 1.6
+        repeat {
             if let menu = children(icon).first(where: { string($0, "AXRole") == "AXMenu" }) {
-                let items = children(menu).filter {
-                    string($0, "AXRole") == "AXMenuItem" && !string($0, "AXTitle").isEmpty
+                lastMenu = menu
+                let matches = children(menu).filter {
+                    string($0, "AXRole") == "AXMenuItem" &&
+                    requestTitles.contains(string($0, "AXTitle").lowercased())
                 }
-                if !items.isEmpty {
-                    if let target = items.first(where: { requestTitles.contains(string($0, "AXTitle").lowercased()) }) {
-                        if enabled(target) { return press(target) }
-                    } else if items.count >= 2 {
-                        let target = items[items.count - 2]
-                        let title = string(target, "AXTitle").lowercased()
-                        if enabled(target), children(target).isEmpty,
-                           !title.hasPrefix("end admin privileges"), !title.hasPrefix("end elevation"),
-                           isAdmin() == false {
-                            return press(target)
-                        }
-                    }
-                    AXUIElementPerformAction(menu, "AXCancel" as CFString)
-                    return false
+                result = .unavailable
+                if matches.count == 1, let target = matches.first, children(target).isEmpty,
+                   let isEnabled = attribute(target, "AXEnabled") as? Bool {
+                    if isEnabled { return press(target) ? .opened : .unavailable }
+                    // The item can be present before Jamf enables it.
+                    result = .disabled
                 }
             }
             Thread.sleep(forTimeInterval: 0.08)
+        } while ProcessInfo.processInfo.systemUptime < deadline
+        if initiallyEmpty, let lastMenu {
+            AXUIElementPerformAction(lastMenu, "AXCancel" as CFString)
         }
-        return false
+        return result
     }
 
     private static let requestTitles = ["request admin privileges", "request admin privileges…",

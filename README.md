@@ -46,7 +46,7 @@ Open the app again in Finder or Spotlight to reach Settings, even when **Show in
 2. With no active admin session, trigger the shortcut normally. Check the request result and timer in Self Service+.
 3. Trigger it again during an active session. The session should continue and Auto Service+ should stay silent.
 
-Auto Service+ first looks for **Request Admin Privileges**. If the English label is missing, it tries the second-to-last titled menu item. It skips disabled items, submenus, and known English actions that end privileges. It only fills and confirms a newly opened Jamf window when it recognizes the reason prompt, a single empty non-password field, and a single eligible confirmation button. If the prompt cannot be recognized, check Self Service+ and continue manually.
+Auto Service+ looks for **Request Admin Privileges** and waits briefly for Jamf to enable it. It won't choose another action if the request item is missing or disabled. It only fills and confirms a newly opened Jamf window when it recognizes the reason prompt, a single empty non-password field, and a single eligible confirmation button. If the menu item or prompt cannot be recognized, check Self Service+ and continue manually.
 
 ## Source layout
 
