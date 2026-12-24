@@ -1,0 +1,13 @@
+#!/bin/zsh
+set -euo pipefail
+
+repo_dir=${0:A:h:h}
+bundle="$repo_dir/build/Auto Service+.app"
+mkdir -p "$bundle/Contents/MacOS" "$repo_dir/build/module-cache"
+cp "$repo_dir/Info.plist" "$bundle/Contents/Info.plist"
+xcrun swiftc -O -swift-version 5 -target arm64-apple-macos27.3 \
+    -module-cache-path "$repo_dir/build/module-cache" \
+    "$repo_dir"/Sources/*.swift -o "$bundle/Contents/MacOS/Auto Service+"
+codesign --force --sign - "$bundle"
+codesign --verify --strict "$bundle"
+print -r -- "$bundle"
